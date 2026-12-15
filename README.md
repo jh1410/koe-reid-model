@@ -8,7 +8,7 @@ It returns a 512-number fingerprint per picture; compare fingerprints with cosin
 
 | version | file | size | licence | notes |
 |---|---|---|---|---|
-| **v5** (2026-12-15) | `koe_reid_v5_b1_lb127.onnx` | 328 MB | **CC BY-NC-SA 4.0** (non-commercial) | better open-set and night-IR results; trained partly on non-commercial datasets |
+| **v5** (2026-12-15) | `koe_reid_v5_cls768_b1_lb127.onnx` | 327 MB | **CC BY-NC-SA 4.0** (non-commercial) | better open-set and night-IR results; trained partly on non-commercial datasets |
 | v3 (2026-12-05) | `koe_reid_v3_b1_lb127.onnx` | 345 MB | CC BY 4.0 | also for commercial use |
 
 ## Use in AI Detector / CowCatcher
@@ -27,13 +27,14 @@ Everything the app needs is in the model's metadata, so no manual settings are r
 - Input `images`: float32 RGB, 1×3×224×224 (fixed batch 1), pixels /255 then `(x - mean) / std`.
 - Pre-processing as trained: cow crop with everything outside the cow outline set to grey 127,
   then letterboxed to 224×224 on grey 127 (INTER_AREA when shrinking, INTER_CUBIC when enlarging).
-- Output `emb`: 1×512.
+- Output `emb`: v3 1×512; v5 1×768.
 - The models contain no photos, names or animal numbers.
 
 ### v5
 
-- Architecture: DINOv2-B (`vit_base_patch14_dinov2`) + Linear 768→512 (no bias) + BatchNorm1d (BNNeck),
-  trained with Sub-center ArcFace (K=3), layer-wise LR decay, EMA weights and domain-balanced batches.
+- Architecture: DINOv2-B (`vit_base_patch14_dinov2`), trained with a Linear 768→512 + BatchNorm1d head and
+  Sub-center ArcFace (K=3), layer-wise LR decay, EMA weights and domain-balanced batches.
+  The released file outputs the 768-d CLS token of the backbone (head left out at export).
 - Augmentation includes simulated 850 nm night-IR. For night-IR (grey) images, best results come from
   first brightening the cow: 95th percentile of the cow pixels to ~210, at most 3×, background stays 127
   (metadata key `ir`). Without it the model still works.
@@ -50,8 +51,8 @@ Everything the app needs is in the model's metadata, so no manual settings are r
 
   Rec@99 = share of known cows recognised correctly when the threshold is set so only 1 % of unknown
   cows get a name (40 % of the test cows held out as strangers). Night-IR heat photos (only 11) were
-  weaker for v5 (55 % vs 64 %).
-- SHA-256: `645dc1b676ef02c2a4d245bfdad700a001fc31c080ad4f5fbe2c6901ecaae5bf`
+  weaker for v5 (55 % vs 64 %). These results were measured with the 512-d head output.
+- SHA-256: `5b10ca6f897573bfa1a1ddbccb874179fb542452f62cee32187ae9618a8b68ed`
 
 ### v3
 
