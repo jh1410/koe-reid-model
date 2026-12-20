@@ -8,7 +8,8 @@ It returns a 512-number fingerprint per picture; compare fingerprints with cosin
 
 | version | file | size | licence | notes |
 |---|---|---|---|---|
-| **v5** (2026-12-15) | `koe_reid_v5_cls768_b1_lb127.onnx` | 327 MB | **CC BY-NC-SA 4.0** (non-commercial) | better open-set and night-IR results; trained partly on non-commercial datasets |
+| **v6** (2026-12-20) | `koe_reid_v6_336_b1_lb127.onnx` | 346 MB | **CC BY-NC-SA 4.0** (non-commercial) | **336×336 input**, about 2.3× the compute of v5; better on an unseen herd |
+| v5 (2026-12-15) | `koe_reid_v5_cls768_b1_lb127.onnx` | 327 MB | **CC BY-NC-SA 4.0** (non-commercial) | better open-set and night-IR results; trained partly on non-commercial datasets |
 | v3 (2026-12-05) | `koe_reid_v3_b1_lb127.onnx` | 345 MB | CC BY 4.0 | also for commercial use |
 
 ## Use in AI Detector / CowCatcher
@@ -22,13 +23,34 @@ Everything the app needs is in the model's metadata, so no manual settings are r
 | `mean` | `0.485,0.456,0.406` | normalisation (ImageNet) |
 | `std` | `0.229,0.224,0.225` | normalisation (ImageNet) |
 
-## Details (both versions)
+## Details (all versions)
 
-- Input `images`: float32 RGB, 1×3×224×224 (fixed batch 1), pixels /255 then `(x - mean) / std`.
+- Input `images`: float32 RGB, 1×3×224×224 for v3 and v5, **1×3×336×336 for v6** (fixed batch 1), pixels /255 then `(x - mean) / std`.
 - Pre-processing as trained: cow crop with everything outside the cow outline set to grey 127,
-  then letterboxed to 224×224 on grey 127 (INTER_AREA when shrinking, INTER_CUBIC when enlarging).
-- Output `emb`: v3 1×512; v5 1×768.
+  then letterboxed to the input size on grey 127 (INTER_AREA when shrinking, INTER_CUBIC when enlarging).
+- Output `emb`: v3 1×512; v5 1×768; v6 1×512. Embeddings of different versions cannot be compared with each other.
 - The models contain no photos, names or animal numbers.
+
+### v6
+
+- Architecture: DINOv2-B (`vit_base_patch14_dinov2`) at 336×336 + Linear 768→512 + BatchNorm1d, trained with
+  Sub-center ArcFace (K=3), layer-wise LR decay, EMA weights and batches of one farm at a time. Last 6 blocks fine-tuned.
+- Night-IR (grey) pictures: same pre-processing hint as v5 (metadata key `ir`).
+- Training data: 605 identities. Barn-camera pictures of two Dutch dairy farms (132 cows) plus SideViewCows2026,
+  MultiCamCows2024, OpenCows2020, BECA-L, CoBRA, MmCows and Holstein2025.
+- Never used for training: holstein-thermal (Groningen), ETH tracks and Cows2021.
+- Results on holstein-thermal (2172 pictures, 383 cows, a herd none of these models saw), all three measured with the same script:
+
+  | model | top-1 | Rec@99 |
+  |---|---|---|
+  | v3 | 78.7 % | 31.9 % |
+  | v5 (512-d head output) | 79.7 % | 38.0 % |
+  | **v6** | **86.6 %** | **58.7 %** |
+
+  Rec@99 = share of known cows named correctly when the threshold is set so 99 % of the given names are right, with 40 % of
+  the cows held out as strangers. The epoch (8 of 14 trained) was picked on this same set, so the v6 numbers are somewhat
+  optimistic. Not measured yet: ETH, Cows2021, night-IR and held-out days on the own farm.
+- SHA-256: `739599a8b6ed88c4742fe796d91fa89fb6a473e95c1dd59912331cccc3202586`
 
 ### v5
 
@@ -65,16 +87,20 @@ Everything the app needs is in the model's metadata, so no manual settings are r
 **v3** is shared under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/):
 free to use and share, including commercially, with attribution.
 
-**v5** is shared under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/):
-non-commercial use only, with attribution, and adaptations under the same licence, because it was
+**v5** and **v6** are shared under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/):
+non-commercial use only, with attribution, and adaptations under the same licence, because they were
 trained partly on datasets with non-commercial terms.
 
-Both build on:
+All build on:
 - DINOv2 (Meta AI), Apache-2.0.
 - SideViewCows2026, doi [10.5281/zenodo.21605650](https://doi.org/10.5281/zenodo.21605650), CC BY 4.0.
 - CoBRA re-identification youngstock, doi [10.5281/zenodo.15018518](https://doi.org/10.5281/zenodo.15018518), CC BY 4.0.
 
-v5 also builds on:
+v5 and v6 also build on:
 - OpenCows2020, University of Bristol, doi [10.5523/bris.10m32xl88x2b61zlkkgz3fml17](https://doi.org/10.5523/bris.10m32xl88x2b61zlkkgz3fml17), Non-Commercial Government Licence.
 - MultiCamCows2024, University of Bristol (data.bris `2inu67jru7a6821kkgehxg3cv2`), Non-Commercial Government Licence.
 - MmCows, [neis-lab/mmcows](https://huggingface.co/datasets/neis-lab/mmcows), CC BY-NC-SA 4.0.
+
+v6 also builds on:
+- BECA (BECA-L part), figshare item 32070171, CC BY 4.0.
+- Holstein2025, [JZM-shuimu/Cattle-ID](https://github.com/JZM-shuimu/Cattle-ID). No licence was stated there when it was used.
