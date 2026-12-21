@@ -1,14 +1,14 @@
 # Koe re-ID model (cow re-identification)
 
 An ONNX embedding model that recognises individual dairy cows from a picture of the cow.
-It returns a 512-number fingerprint per picture; compare fingerprints with cosine similarity
+It returns a fingerprint per picture (512 or 768 numbers, see below); compare fingerprints with cosine similarity
 (after L2-normalising) to find the same cow again.
 
 **Download:** see [Releases](../../releases).
 
 | version | file | size | licence | notes |
 |---|---|---|---|---|
-| **v6** (2026-12-20) | `koe_reid_v6_336_b1_lb127.onnx` | 346 MB | **CC BY-NC-SA 4.0** (non-commercial) | **336×336 input**, about 2.3× the compute of v5; better on an unseen herd |
+| **v6** (2026-12-21) | `koe_reid_v6_336_cls768_b1_lb127.onnx` | 328 MB | **CC BY-NC-SA 4.0** (non-commercial) | **336×336 input**, about 2× the compute of v5; better on unseen herds, night-IR and unmasked crops |
 | v5 (2026-12-15) | `koe_reid_v5_cls768_b1_lb127.onnx` | 327 MB | **CC BY-NC-SA 4.0** (non-commercial) | better open-set and night-IR results; trained partly on non-commercial datasets |
 | v3 (2026-12-05) | `koe_reid_v3_b1_lb127.onnx` | 345 MB | CC BY 4.0 | also for commercial use |
 
@@ -28,29 +28,37 @@ Everything the app needs is in the model's metadata, so no manual settings are r
 - Input `images`: float32 RGB, 1×3×224×224 for v3 and v5, **1×3×336×336 for v6** (fixed batch 1), pixels /255 then `(x - mean) / std`.
 - Pre-processing as trained: cow crop with everything outside the cow outline set to grey 127,
   then letterboxed to the input size on grey 127 (INTER_AREA when shrinking, INTER_CUBIC when enlarging).
-- Output `emb`: v3 1×512; v5 1×768; v6 1×512. Embeddings of different versions cannot be compared with each other.
+- Output `emb`: v3 1×512; v5 1×768; v6 1×768. Embeddings of different versions cannot be compared with each other.
 - The models contain no photos, names or animal numbers.
 
 ### v6
 
-- Architecture: DINOv2-B (`vit_base_patch14_dinov2`) at 336×336 + Linear 768→512 + BatchNorm1d, trained with
+- Replaced on 2026-12-21: the first v6 file (output 512, with the Linear + BatchNorm1d head) was swapped for this one,
+  which outputs the 768-d CLS token of the backbone (head left out at export, like v5). Same weights (run 2, epoch 8, EMA).
+  The 512-d head lost much of the gain on unseen herds; without it v6 is clearly better.
+- Architecture: DINOv2-B (`vit_base_patch14_dinov2`) at 336×336, trained with a Linear 768→512 + BatchNorm1d head and
   Sub-center ArcFace (K=3), layer-wise LR decay, EMA weights and batches of one farm at a time. Last 6 blocks fine-tuned.
 - Night-IR (grey) pictures: same pre-processing hint as v5 (metadata key `ir`).
 - Training data: 605 identities. Barn-camera pictures of two Dutch dairy farms (132 cows) plus SideViewCows2026,
   MultiCamCows2024, OpenCows2020, BECA-L, CoBRA, MmCows and Holstein2025.
 - Never used for training: holstein-thermal (Groningen), ETH tracks and Cows2021.
-- Results on holstein-thermal (2172 pictures, 383 cows, a herd none of these models saw), all three measured with the same script:
+- Results, Rec@99 with the AI Detector open-set protocol (40 % strangers), both models as 768-d CLS output:
 
-  | model | top-1 | Rec@99 |
+  | benchmark | v5 | **v6** |
   |---|---|---|
-  | v3 | 78.7 % | 31.9 % |
-  | v5 (512-d head output) | 79.7 % | 38.0 % |
-  | **v6** | **86.6 %** | **58.7 %** |
+  | c2 day (masked) | **88.6 %** | 80.0 % |
+  | c2 day (unmasked) | – | **91.6 %** |
+  | c3 night-IR (masked) | 56.2 % | **63.7 %** |
+  | ETH unseen (masked) | 40.3 % | **44.2 %** |
+  | ETH unseen, night | **23.8 %** | 22.7 % |
+  | ETH unseen (unmasked) | 24.9 % | **39.5 %** |
+  | holstein-thermal (383 cows) | 41.3 % | **51.6 %** |
+  | Cows2021 top-down (unseen) | 66.6 % | **69.7 %** |
 
-  Rec@99 = share of known cows named correctly when the threshold is set so 99 % of the given names are right, with 40 % of
-  the cows held out as strangers. The epoch (8 of 14 trained) was picked on this same set, so the v6 numbers are somewhat
-  optimistic. Not measured yet: ETH, Cows2021, night-IR and held-out days on the own farm.
-- SHA-256: `739599a8b6ed88c4742fe796d91fa89fb6a473e95c1dd59912331cccc3202586`
+  Rec@99 = share of known cows named correctly when the threshold is set so 99 % of the given names are right.
+  The epoch was picked on holstein-thermal (with the 512-d head); ETH and Cows2021 were never used for choosing.
+  v6 is weaker than v5 on masked day pictures of the c2 barn.
+- SHA-256: `2ae553fa056d76066455b24ed3e5054b53e170c398a29afe0f6ae44567cab96d`
 
 ### v5
 
